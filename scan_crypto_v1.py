@@ -179,6 +179,7 @@ def main():
     ap.add_argument("--update", action="store_true", help="Persist DRY-RUN changes into paper_state.json and trade_log.csv")
     ap.add_argument("--no-park", action="store_true", help="Disable BTC 50%% idle cash parking (NoPark mode)")
     ap.add_argument("--cache", type=str, default=None, help="Optional local pickle cache path (for offline verification)")
+    ap.add_argument("--allow-partial", action="store_true", help="Allow --update even if some symbols failed to download")
     args = ap.parse_args()
 
     v1_bundle = joblib.load(ROOT / "model_crypto_v1.joblib")
@@ -189,11 +190,18 @@ def main():
     if "BTC-USD" not in data:
         raise RuntimeError("Failed to download BTC-USD data from yfinance")
 
+    missing_symbols = [s for s in symbols if s not in data]
+    if args.update and missing_symbols and not args.allow_partial:
+        raise RuntimeError(
+            f"Incomplete data ({len(data)}/{len(symbols)} symbols); aborting --update. Missing: {missing_symbols}"
+        )
+
     btc = data["BTC-USD"]
     # Use the latest COMPLETED daily UTC bar (yesterday if today is still forming)
     today_utc = pd.Timestamp(datetime.now(timezone.utc).date())
     completed_btc = btc[btc.index < today_utc]
     bar_date = completed_btc.index[-1] if not completed_btc.empty else btc.index[-1]
+    bar_str = str(bar_date.date())
 
     btc_c = btc.loc[:bar_date, "Close"]
     btc_px = float(btc_c.iloc[-1])
@@ -205,13 +213,28 @@ def main():
     state = load_state()
     if args.no_park:
         state["btc_park_enabled"] = False
+    if args.update and state.get("last_scan_date") == bar_str:
+        print(json.dumps({
+            "as_of_bar_utc": bar_str,
+            "mode": "DRY_RUN",
+            "skipped": True,
+            "reason": f"already_updated_for_{bar_str}",
+            "coverage": f"{len(data)}/{len(symbols)}",
+            "btc_close": round(btc_px, 2),
+            "btc_ma60": round(btc_ma60, 2),
+            "btc_above_ma60": btc_above_ma60,
+        }, indent=2, ensure_ascii=False))
+        return
+
     park_pct = cfg.BTC_IDLE_PARK_PCT if state.get("btc_park_enabled", True) else 0.0
     fee_side = cfg.ROUND_TRIP_FEE / 2.0
     now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
     report = {
-        "as_of_bar_utc": str(bar_date.date()),
+        "as_of_bar_utc": bar_str,
         "mode": "DRY_RUN",
+        "coverage": f"{len(data)}/{len(symbols)}",
+        "missing_symbols": missing_symbols,
         "btc_close": round(btc_px, 2),
         "btc_ma60": round(btc_ma60, 2),
         "btc_above_ma60": btc_above_ma60,
