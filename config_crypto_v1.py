@@ -4,6 +4,9 @@ from __future__ import annotations
 STRATEGY_NAME = "crypto_v1"
 STRATEGY_DESC = "ML(NoVol >= 52%) + Wait 20dH Breakout + Retest Hold + Option B Exit + 50% BTC Idle Park (>MA60)"
 
+# Exclude symbols not tradable on Robinhood (keeps 18/18 live-ready universe)
+EXCLUDED_NON_RH_SYMBOLS = ("MKR-USD", "VET-USD", "ZIL-USD")
+
 # Model: Transfer / Stacking LightGBM without volatility features (atr_pct, risk_pct)
 DROP_FEATURES = ("atr_pct", "risk_pct")
 CRYPTO_EXTRA_FEATURES = (

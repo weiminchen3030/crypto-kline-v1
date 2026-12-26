@@ -184,7 +184,8 @@ def main():
 
     v1_bundle = joblib.load(ROOT / "model_crypto_v1.joblib")
     b2_meta = joblib.load(ROOT / "models" / "sp500_chart_pattern_return_meta.joblib")
-    symbols = v1_bundle["universe_symbols"]
+    excluded = set(getattr(cfg, "EXCLUDED_NON_RH_SYMBOLS", ()))
+    symbols = [s for s in v1_bundle["universe_symbols"] if s not in excluded]
 
     data = fetch_latest_bars(symbols, cache_file=args.cache)
     if "BTC-USD" not in data:
